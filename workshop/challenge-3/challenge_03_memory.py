@@ -86,12 +86,73 @@ from challenge_02_file_tools import read_repo_file, list_repo_files
 # Create a module-level instance: scan_memory = ScanMemory()
 # ═════════════════════════════════════════════════════════════════════
 
-# class ScanMemory(BaseContextProvider):
-#     def __init__(self):
-#         super().__init__(source_id="scan_memory")
-#         ...
+class ScanMemory(BaseContextProvider):
+    def __init__(self):
+        super().__init__(source_id="scan_memory")
+        self.files_covered: set[str] = set()
+        self.vulnerabilities: list[dict] = []
+    
+    def reset(self):
+        """Clear all scan progress."""
+        self.files_covered.clear()
+        self.vulnerabilities.clear()
+    
+    def _add_vuln(self, file: str, start_line: int, end_line: int, description: str, scanner: str = "unknown"):
+        """Add a vulnerability to memory if not already recorded."""
+        # Check if this exact vulnerability already exists
+        for existing in self.vulnerabilities:
+            if (existing["file"] == file and 
+                existing["start_line"] == start_line and 
+                existing["end_line"] == end_line):
+                return  # Already recorded
+        
+        # Add new vulnerability
+        self.vulnerabilities.append({
+            "file": file,
+            "start_line": start_line,
+            "end_line": end_line,
+            "description": description,
+            "scanner": scanner,
+        })
+    
+    async def before_run(self, *, agent, session: AgentSession, context: SessionContext, state: dict[str, Any]) -> None:
+        """Inject memory state into agent's context before it runs."""
+        memory_info = (
+            f"\n📊 Scan Memory State:\n"
+            f"   Files already scanned: {len(self.files_covered)}\n"
+            f"   Vulnerabilities found so far: {len(self.vulnerabilities)}\n"
+        )
+        if self.files_covered:
+            memory_info += f"   Covered files: {', '.join(sorted(list(self.files_covered)[:10]))}\n"
+        
+        context.extend_instructions(self.source_id, memory_info)
+    
+    async def after_run(self, *, agent, session: AgentSession, context: SessionContext, state: dict[str, Any]) -> None:
+        """Parse agent's response for structured vulnerabilities and add to memory."""
+        # Try to extract JSON vulnerabilities from the context if available
+        try:
+            if session and hasattr(session, 'messages') and session.messages:
+                last_message = session.messages[-1]
+                if hasattr(last_message, 'content') and isinstance(last_message.content, str):
+                    # Look for JSON structures in the response
+                    text = last_message.content
+                    if '"vulnerabilities"' in text or '"file"' in text:
+                        # Try to parse as JSON
+                        data = json.loads(text)
+                        if isinstance(data, dict) and "vulnerabilities" in data:
+                            for vuln in data["vulnerabilities"]:
+                                self._add_vuln(
+                                    file=vuln.get("file", "unknown"),
+                                    start_line=vuln.get("start_line", 0),
+                                    end_line=vuln.get("end_line", 0),
+                                    description=vuln.get("description", "No description"),
+                                    scanner=vuln.get("scanner", agent.name if agent else "unknown")
+                                )
+        except (json.JSONDecodeError, KeyError, ValueError, AttributeError):
+            # Not valid JSON or doesn't match expected format, or session is None
+            pass
 
-scan_memory = None  # Replace with your implementation
+scan_memory = ScanMemory()
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -116,9 +177,29 @@ scan_memory = None  # Replace with your implementation
 # Assign to: report_vulnerability
 # ═════════════════════════════════════════════════════════════════════
 
-# @tool(...)
-# def report_vulnerability(...):
-#     ...
+@tool
+def report_vulnerability(
+    file: Annotated[str, Field(description="Relative file path where the vulnerability was found (e.g., 'app.py' or 'utils/crypto.py')")],
+    start_line: Annotated[int, Field(description="First line number of the vulnerability (1-indexed)")],
+    end_line: Annotated[int, Field(description="Last line number of the vulnerability (same as start_line for single-line issues)")],
+    description: Annotated[str, Field(description="Short description of the vulnerability found")],
+    scanner: Annotated[str, Field(description="Name of the scanner that found this vulnerability")] = "unknown"
+) -> str:
+    """Record a vulnerability in the scan memory.
+    
+    Args:
+        file: Relative file path where vulnerability was found
+        start_line: First line number of the vulnerability
+        end_line: Last line number (same as start_line for single-line issues)
+        description: Short description of the vulnerability
+        scanner: Name of the scanner (default="unknown")
+        
+    Returns:
+        Confirmation message
+    """
+    scan_memory._add_vuln(file, start_line, end_line, description, scanner)
+    scan_memory.files_covered.add(file)
+    return f"✅ Recorded vulnerability in {file} at line {start_line}-{end_line}: {description[:50]}..."
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -134,9 +215,20 @@ scan_memory = None  # Replace with your implementation
 # Assign to: mark_file_scanned
 # ═════════════════════════════════════════════════════════════════════
 
-# @tool(...)
-# def mark_file_scanned(...):
-#     ...
+@tool
+def mark_file_scanned(
+    file_path: Annotated[str, Field(description="Relative file path that was analyzed (e.g., 'app.py' or 'utils/crypto.py')")] 
+) -> str:
+    """Mark a file as scanned in the memory.
+    
+    Args:
+        file_path: Relative file path that was analyzed
+        
+    Returns:
+        Confirmation message
+    """
+    scan_memory.files_covered.add(file_path)
+    return f"✅ Marked {file_path} as scanned. Total files covered: {len(scan_memory.files_covered)}"
 
 
 # ─── Test (DO NOT MODIFY) ────────────────────────────────────────────

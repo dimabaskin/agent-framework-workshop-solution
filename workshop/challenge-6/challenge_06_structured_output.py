@@ -40,6 +40,12 @@ from challenge_01_repo_access import github_mcp_tool
 from challenge_02_file_tools import read_repo_file, list_repo_files
 from challenge_03_memory import scan_memory, report_vulnerability, mark_file_scanned
 from challenge_04_middleware import agent_logging_middleware, tool_logging_middleware
+from agent_framework import tool
+from typing import Annotated
+from pydantic import Field
+
+# Import synchronous tools from Challenge 05
+from challenge_05_secrets_scanner import get_file_list, get_file_contents
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -62,7 +68,29 @@ from challenge_04_middleware import agent_logging_middleware, tool_logging_middl
 # Assign to: structured_scanner
 # ═════════════════════════════════════════════════════════════════════
 
-structured_scanner = None  # Replace with your implementation
+structured_scanner = Agent(
+    client=chat_client,
+    name="StructuredScanner",
+    instructions=(
+        "You are a security scanner. Scan for hardcoded secrets.\n\n"
+        "1. Use get_file_list() to see all files\n"
+        "2. For files that may have secrets, use get_file_contents()\n"
+        "3. For EACH secret, call report_vulnerability(file, start_line, end_line, description, scanner='StructuredScanner')\n"
+        "4. After each file, call mark_file_scanned()\n\n"
+        "After calling all tools, return ONLY a JSON object in this exact format:\n"
+        '{"vulnerabilities": [{"file": "path/to/file", "start_line": 10, "end_line": 10, "description": "Description"}]}\n\n'
+        "Do NOT wrap the JSON in markdown code fences. Do NOT add any text before or after the JSON."
+    ),
+    tools=[
+        get_file_list,
+        get_file_contents,
+        report_vulnerability,
+        mark_file_scanned,
+    ],
+    context_providers=[scan_memory],
+    middleware=[agent_logging_middleware, tool_logging_middleware],
+    response_format=VulnerabilityList,
+)
 
 
 # ─── Test (DO NOT MODIFY) ────────────────────────────────────────────

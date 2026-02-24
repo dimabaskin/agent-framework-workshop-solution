@@ -40,6 +40,7 @@ from challenge_01_repo_access import github_mcp_tool
 from challenge_02_file_tools import read_repo_file, list_repo_files
 from challenge_03_memory import scan_memory, report_vulnerability, mark_file_scanned
 from challenge_04_middleware import agent_logging_middleware, tool_logging_middleware
+from challenge_05_secrets_scanner import get_file_list, get_file_contents
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -85,7 +86,54 @@ from challenge_04_middleware import agent_logging_middleware, tool_logging_middl
 # Assign to: auth_crypto_scanner
 # ═════════════════════════════════════════════════════════════════════
 
-auth_crypto_scanner = None  # Replace with your implementation
+auth_crypto_scanner = Agent(
+    client=chat_client,
+    name="AuthCryptoScanner",
+    instructions=(
+        "You are an authentication and cryptography security scanner. Scan for ALL auth and crypto vulnerabilities.\n\n"
+        "1. Use get_file_list() to see all files\n"
+        "2. Focus on these files and scan line-by-line:\n"
+        "   - auth.py (authentication logic, password handling, JWT)\n"
+        "   - utils/crypto.py (cryptographic operations)\n"
+        "   - app.py (any authentication/crypto code)\n"
+        "   - Any file handling sessions, tokens, encryption\n\n"
+        "3. Scan for these vulnerability types:\n"
+        "   WEAK PASSWORD HANDLING:\n"
+        "   - MD5 for password hashing (hashlib.md5)\n"
+        "   - SHA1 for password hashing (hashlib.sha1) without salt\n"
+        "   - Using == for password comparison (timing attack vulnerable)\n"
+        "   - Plaintext passwords in logs or print() statements\n\n"
+        "   JWT/TOKEN ISSUES:\n"
+        "   - JWT 'none' algorithm allowed in jwt.decode(algorithms=...)\n"
+        "   - Excessively long token expiry (365 days, 1 year, etc.)\n"
+        "   - Weak or hardcoded JWT signing secrets (JWT_SECRET)\n\n"
+        "   WEAK/DEPRECATED CRYPTOGRAPHY:\n"
+        "   - DES encryption (DES.new, 'DES')\n"
+        "   - Hardcoded IV reuse in AES-CBC\n"
+        "   - SHA1 for hashing sensitive data (hashlib.sha1)\n"
+        "   - ECB mode encryption (MODE_ECB)\n"
+        "   - Static encryption keys or IVs\n\n"
+        "   AUTHENTICATION BYPASS:\n"
+        "   - Predictable random seeds (random.seed with fixed value)\n"
+        "   - No authentication on admin endpoints (no @login_required)\n"
+        "   - Missing CSRF protection\n\n"
+        "4. For EACH vulnerability, call report_vulnerability(file, start_line, end_line, description, scanner='AuthCryptoScanner')\n"
+        "5. After each file, call mark_file_scanned()\n\n"
+        "CRITICAL: Scan auth.py and utils/crypto.py THOROUGHLY. Report EVERY instance of weak crypto, bad auth.\n\n"
+        "After calling all tools, return ONLY a JSON object:\n"
+        '{"vulnerabilities": [{"file": "path/to/file", "start_line": 10, "end_line": 10, "description": "Description"}]}\n\n'
+        "Do NOT wrap JSON in markdown. Do NOT add text before or after JSON."
+    ),
+    tools=[
+        get_file_list,
+        get_file_contents,
+        report_vulnerability,
+        mark_file_scanned,
+    ],
+    context_providers=[scan_memory],
+    middleware=[agent_logging_middleware, tool_logging_middleware],
+    response_format=VulnerabilityList,
+)
 
 
 # ─── Test (DO NOT MODIFY) ────────────────────────────────────────────

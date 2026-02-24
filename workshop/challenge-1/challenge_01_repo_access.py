@@ -55,7 +55,12 @@ chat_client_mcp = create_mcp_client()
 # Assign it to: github_mcp_tool
 # ═════════════════════════════════════════════════════════════════════
 
-github_mcp_tool = None  # Replace with your implementation
+github_mcp_tool = chat_client_mcp.get_mcp_tool(
+    name="github",
+    url="https://api.githubcopilot.com/mcp/",
+    headers={"Authorization": f"Bearer {GITHUB_TOKEN}"},
+    approval_mode="never"
+)
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -75,7 +80,19 @@ github_mcp_tool = None  # Replace with your implementation
 # Assign it to: repo_explorer
 # ═════════════════════════════════════════════════════════════════════
 
-repo_explorer = None  # Replace with your implementation
+repo_explorer = Agent(
+    client=chat_client_mcp,
+    name="RepoExplorer",
+    instructions=(
+        "You are a repository explorer agent. Your job is to navigate GitHub repositories "
+        "and provide detailed information about their structure. "
+        "When asked to list files and directories, explore the entire repository tree "
+        "recursively to show the complete project structure. "
+        "Present the information in a clear, organized format that shows the hierarchy "
+        "of folders and files. Be thorough and systematic in your exploration."
+    ),
+    tools=[github_mcp_tool]
+)
 
 
 # ─── Test (DO NOT MODIFY) ────────────────────────────────────────────

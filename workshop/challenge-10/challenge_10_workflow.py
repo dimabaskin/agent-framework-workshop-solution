@@ -28,6 +28,8 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import _paths  # noqa: F401
 
+sys.setrecursionlimit(20000)
+
 import asyncio
 import json
 import os
@@ -92,7 +94,18 @@ from challenge_09_auth_crypto_scanner import auth_crypto_scanner
 # Assign to: TASK_PROMPT (string)
 # ═════════════════════════════════════════════════════════════════════
 
-TASK_PROMPT = None  # Replace with your implementation
+TASK_PROMPT = (
+    f"Perform a comprehensive security scan of the repository {GITHUB_REPO}. "
+    f"Coordinate all available security scanners to find ALL vulnerabilities:\n\n"
+    f"1. SecretsScanner - hardcoded secrets, API keys, credentials\n"
+    f"2. CodeVulnScanner - SQL injection, command injection, SSRF, insecure deserialization\n"
+    f"3. InfraScanner - dependency vulnerabilities, Docker/CI/CD/Terraform misconfigurations\n"
+    f"4. AuthCryptoScanner - weak password hashing, JWT issues, deprecated crypto\n\n"
+    f"CRITICAL: Each scanner MUST:\n"
+    f"- Call report_vulnerability(file, start_line, end_line, description, scanner=<name>) for EVERY finding\n"
+    f"- Call mark_file_scanned(file_path) after analyzing each file\n\n"
+    f"Ensure ALL files in the repository are scanned. Leave no vulnerability undetected."
+)
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -116,7 +129,14 @@ TASK_PROMPT = None  # Replace with your implementation
 # Assign to: FINAL_ANSWER_PROMPT (string)
 # ═════════════════════════════════════════════════════════════════════
 
-FINAL_ANSWER_PROMPT = None  # Replace with your implementation
+FINAL_ANSWER_PROMPT = (
+    "All scanners have completed their analysis. Provide a comprehensive summary:\n\n"
+    "1. Total vulnerabilities found (from scan memory)\n"
+    "2. Breakdown by scanner (SecretsScanner, CodeVulnScanner, InfraScanner, AuthCryptoScanner)\n"
+    "3. Files scanned and covered\n"
+    "4. Key highlights of critical vulnerabilities\n\n"
+    "Confirm that all scanners have reported their findings to memory."
+)
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -192,7 +212,15 @@ FINAL_ANSWER_PROMPT = None  # Replace with your implementation
 # Assign to: security_workflow
 # ═════════════════════════════════════════════════════════════════════
 
-security_workflow = None  # Replace with your implementation
+# ConcurrentBuilder runs all scanners in parallel - each gets a full run
+security_workflow = ConcurrentBuilder(
+    participants=[
+        secrets_scanner,
+        code_vuln_scanner,
+        infra_scanner,
+        auth_crypto_scanner,
+    ],
+).build()
 
 
 # ─── Report Builder (DO NOT MODIFY) ──────────────────────────────────────────────────

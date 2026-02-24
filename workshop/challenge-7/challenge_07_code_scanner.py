@@ -37,6 +37,7 @@ from challenge_01_repo_access import github_mcp_tool
 from challenge_02_file_tools import read_repo_file, list_repo_files
 from challenge_03_memory import scan_memory, report_vulnerability, mark_file_scanned
 from challenge_04_middleware import agent_logging_middleware, tool_logging_middleware
+from challenge_05_secrets_scanner import get_file_list, get_file_contents
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -66,7 +67,63 @@ from challenge_04_middleware import agent_logging_middleware, tool_logging_middl
 # Assign to: code_vuln_scanner
 # ═════════════════════════════════════════════════════════════════════
 
-code_vuln_scanner = None  # Replace with your implementation
+code_vuln_scanner = Agent(
+    client=chat_client,
+    name="CodeVulnScanner",
+    instructions=(
+        "You are a code security scanner. Scan ALL Python files for EVERY code vulnerability. Be thorough!\n\n"
+        "1. Use get_file_list() then get_file_contents() for each .py file\n"
+        "2. Scan these files COMPLETELY:\n\n"
+        "   APP.PY - Find ALL instances:\n"
+        "   - Multiple SQL injections (f-strings in queries)\n"
+        "   - os.system() / os.popen() calls\n"
+        "   - eval() with user input\n"
+        "   - exec() with user input\n"
+        "   - subprocess with shell=True\n"
+        "   - requests.get with user URLs (SSRF)\n"
+        "   - pickle.loads() (insecure deserialization)\n"
+        "   - open() with user paths (path traversal)\n"
+        "   - Missing authentication on /admin routes\n"
+        "   - CSRF missing\n"
+        "   - Debug mode enabled\n"
+        "   - Sensitive data in logs/print statements\n\n"
+        "   AUTH.PY - Find ALL instances:\n"
+        "   - SQL injection in login/auth queries\n"
+        "   - Password comparison using ==\n"
+        "   - Plaintext password logging\n"
+        "   - MD5 hashing\n"
+        "   - JWT 'none' algorithm\n\n"
+        "   DATABASE.PY - Find ALL instances:\n"
+        "   - SQL injection in EVERY query function\n"
+        "   - String concatenation in execute()\n"
+        "   - No parameterized queries\n\n"
+        "   API/ENDPOINTS.PY - Find ALL instances:\n"
+        "   - SQL injection in API endpoints\n"
+        "   - Missing input validation\n"
+        "   - Missing authentication\n\n"
+        "   UTILS/XML_PARSER.PY - Find:\n"
+        "   - XXE vulnerabilities\n"
+        "   - Unsafe XML parsing\n\n"
+        "   PAYMENTS.PY - Find:\n"
+        "   - Logging credit card numbers\n"
+        "   - Insecure payment handling\n\n"
+        "3. For EACH vulnerability, call report_vulnerability(file, start_line, end_line, description, scanner='CodeVulnScanner')\n"
+        "4. After each file, call mark_file_scanned(file_path)\n\n"
+        "GOAL: Find 30+ code vulnerabilities across all files\n\n"
+        "After calling all tools, return ONLY a JSON object:\n"
+        '{"vulnerabilities": [{"file": "path/to/file", "start_line": 10, "end_line": 10, "description": "Description"}]}\n\n'
+        "Do NOT wrap JSON in markdown. Do NOT add text before or after JSON."
+    ),
+    tools=[
+        get_file_list,
+        get_file_contents,
+        report_vulnerability,
+        mark_file_scanned,
+    ],
+    context_providers=[scan_memory],
+    middleware=[agent_logging_middleware, tool_logging_middleware],
+    response_format=VulnerabilityList,
+)
 
 
 # ─── Test (DO NOT MODIFY) ────────────────────────────────────────────

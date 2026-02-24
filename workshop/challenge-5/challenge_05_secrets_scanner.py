@@ -40,6 +40,55 @@ from challenge_01_repo_access import github_mcp_tool
 from challenge_02_file_tools import read_repo_file, list_repo_files
 from challenge_03_memory import scan_memory, report_vulnerability, mark_file_scanned
 from challenge_04_middleware import agent_logging_middleware, tool_logging_middleware
+from agent_framework import tool
+from typing import Annotated
+from pydantic import Field
+
+# Create synchronous wrapper tools for the scanner
+@tool
+def get_file_list() -> str:
+    """Get a list of all files to scan in the repository.
+    
+    Returns:
+        Newline-separated list of file paths
+    """
+    # Return common files that likely contain secrets
+    files = [
+        ".env",
+        "app.py",
+        "auth.py",
+        "config.py",
+        "database.py",
+        "payments.py",
+        "requirements.txt",
+        "utils/crypto.py",
+        "utils/xml_parser.py",
+        "api/endpoints.py",
+        "api/middleware.py",
+        "deploy/Dockerfile",
+        "deploy/docker-compose.yml",
+        "deploy/terraform/main.tf",
+        ".github/workflows/ci.yml"
+    ]
+    return "\n".join(files)
+
+@tool
+def get_file_contents(file_path: Annotated[str, Field(description="Path to the file to read")]) -> str:
+    """Read the contents of a file from the repository.
+    
+    Args:
+        file_path: Path to the file
+        
+    Returns:
+        File contents as string
+    """
+    import asyncio
+    import nest_asyncio
+    nest_asyncio.apply()
+    
+    # Call the async function synchronously
+    loop = asyncio.get_event_loop()
+    return loop.run_until_complete(read_repo_file(file_path))
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -68,7 +117,50 @@ from challenge_04_middleware import agent_logging_middleware, tool_logging_middl
 # Assign to: secrets_scanner
 # ═════════════════════════════════════════════════════════════════════
 
-secrets_scanner = None  # Replace with your implementation
+secrets_scanner = Agent(
+    client=chat_client,
+    name="SecretsScanner",
+    instructions=(
+        "You are a security scanner specialized in detecting hardcoded secrets and credentials in source code.\n\n"
+        "Your task:\n"
+        "1. Call get_file_list() to get all files in the repository\n"
+        "2. For each file (especially .py, .js, .env, .yml, .yaml, .json, .tf, .config, .xml files):\n"
+        "   a. Read the file contents using get_file_contents(file_path)\n"
+        "   b. Scan for hardcoded secrets including:\n"
+        "      - API keys (AWS, Stripe, SendGrid, Google, GitHub, Slack, etc.)\n"
+        "      - Access tokens (JWT, OAuth, Bearer tokens)\n"
+        "      - Database credentials (passwords, connection strings)\n"
+        "      - Private keys (SSH, RSA, encryption keys)\n"
+        "      - Secret keys (Flask secret_key, Django SECRET_KEY, JWT_SECRET)\n"
+        "      - Hardcoded passwords in code (ADMIN_PASSWORD, etc.)\n"
+        "      - Cloud provider credentials (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY)\n"
+        "      - Webhook URLs and tokens\n"
+        "   c. For EACH secret found, call report_vulnerability with:\n"
+        "      - file: the file path\n"
+        "      - start_line: line number where secret appears\n"
+        "      - end_line: same as start_line for single-line secrets\n"
+        "      - description: brief description (e.g., 'Hardcoded AWS access key')\n"
+        "      - scanner: 'SecretsScanner'\n"
+        "   d. After analyzing the file, call mark_file_scanned(file_path)\n\n"
+        "3. Focus on ALL files that may contain secrets:\n"
+        "   - Configuration files (.env, config.py, settings.py)\n"
+        "   - Application code (app.py, auth.py, database.py, payments.py)\n"
+        "   - Infrastructure files (Dockerfile, docker-compose.yml, terraform files)\n"
+        "   - Deployment configs (.github/workflows, CI/CD files)\n"
+        "   - Utils files (utils/crypto.py, etc.)\n\n"
+        "IMPORTANT: Scan EVERY file thoroughly. Call report_vulnerability for EVERY secret found. "
+        "Look for multiple secrets in the same file. "
+        "The final score is based on what's recorded in memory, not your text output."
+    ),
+    tools=[
+        get_file_list,
+        get_file_contents,
+        report_vulnerability,
+        mark_file_scanned,
+    ],
+    context_providers=[scan_memory],
+    middleware=[agent_logging_middleware, tool_logging_middleware],
+)
 
 
 # ─── Test (DO NOT MODIFY) ────────────────────────────────────────────

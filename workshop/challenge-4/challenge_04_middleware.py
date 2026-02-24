@@ -69,7 +69,28 @@ from challenge_02_file_tools import read_repo_file, list_repo_files
 # Assign to: agent_logging_middleware
 # ═════════════════════════════════════════════════════════════════════
 
-agent_logging_middleware = None  # Replace with your implementation
+@agent_middleware
+async def agent_logging_middleware(
+    context: AgentContext,
+    call_next: Callable[[], Awaitable[None]],
+) -> None:
+    """Middleware that logs agent execution with timing."""
+    # Get agent name and message count
+    agent_name = context.agent.name if hasattr(context, 'agent') and context.agent else "Agent"
+    message_count = len(context.messages) if hasattr(context, 'messages') and context.messages else 0
+    
+    print(f"🤖 [{agent_name}] Starting execution with {message_count} message(s)")
+    
+    # Record start time
+    start_time = time.time()
+    
+    try:
+        # Call the next middleware or the agent itself
+        await call_next()
+    finally:
+        # Record end time and calculate duration
+        duration = time.time() - start_time
+        print(f"✅ [{agent_name}] Finished in {duration:.2f} seconds")
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -99,7 +120,33 @@ agent_logging_middleware = None  # Replace with your implementation
 # Assign to: tool_logging_middleware
 # ═════════════════════════════════════════════════════════════════════
 
-tool_logging_middleware = None  # Replace with your implementation
+@function_middleware
+async def tool_logging_middleware(
+    context: FunctionInvocationContext,
+    next: Callable[[FunctionInvocationContext], Awaitable[None]],
+) -> None:
+    """Middleware that logs tool/function invocations."""
+    # Get function name and arguments
+    function_name = context.function.name if hasattr(context, 'function') and context.function else "unknown"
+    arguments = context.arguments if hasattr(context, 'arguments') else {}
+    
+    # Format arguments for logging (truncate if needed)
+    args_str = str(arguments)[:100]
+    if len(str(arguments)) > 100:
+        args_str += "..."
+    
+    print(f"  🔧 Calling tool: {function_name}({args_str})")
+    
+    # Call the actual tool/function - NO arguments!
+    await next()
+    
+    # Get and log the result (truncated if long)
+    result = context.result if hasattr(context, 'result') else None
+    result_str = str(result)[:150]
+    if result and len(str(result)) > 150:
+        result_str += "..."
+    
+    print(f"  ✓ Tool result: {result_str}")
 
 
 # ─── Test (DO NOT MODIFY) ────────────────────────────────────────────
